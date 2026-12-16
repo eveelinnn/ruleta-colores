@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ruleta de 13 Colores</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    .canvas-shadow {
+      filter: drop-shadow(0 12px 24px rgba(15, 23, 42, 0.14));
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.88); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Cabecera -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center text-white text-xl shadow-sm">
+          🎨
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg font-extrabold text-slate-900 leading-tight">Sorteo de Colores</h1>
+            <span id="modeBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+              Modo Local
+            </span>
+          </div>
+          <p class="text-xs text-slate-500">13 colores • Descarte automático</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="copyLinkBtn" class="px-3 py-1.5 text-sm font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg border border-slate-200 transition flex items-center gap-1.5">
+          <span>📋</span> <span>Copiar enlace</span>
+        </button>
+        <button id="adminBtn" class="px-3 py-1.5 text-sm font-medium bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg border border-rose-200 transition flex items-center gap-1.5">
+          <span>⚙️</span> <span>Admin</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Contenido principal -->
+  <main class="max-w-6xl w-full mx-auto px-4 py-6 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+    <!-- Columna izquierda: Controles y Ruleta -->
+    <section class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-base font-bold text-slate-900">Estado de la ruleta</h2>
+        <span id="remainingBadge" class="text-xs font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+          13 disponibles
+        </span>
+      </div>
+
+      <!-- Formulario arriba de la ruleta (visible sin scroll) -->
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 mb-6">
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <input
+            id="participantName"
+            type="text"
+            maxlength="40"
+            placeholder="Escribe tu nombre aquí..."
+            class="flex-1 px-4 py-2.5 rounded-lg border border-slate-300 bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm font-medium"
+          />
+          <button
+            id="spinBtn"
+            class="px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-sm shadow-sm transition whitespace-nowrap"
+          >
+            ¡Girar Ruleta!
+          </button>
+        </div>
+        <p id="inputError" class="text-xs text-rose-600 font-medium mt-1.5 hidden"></p>
+      </div>
+
+      <!-- Ruleta -->
+      <div class="relative flex flex-col items-center justify-center my-2">
+        <!-- Puntero superior -->
+        <div class="z-10 -mb-4 drop-shadow-md">
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+            <path d="M18 34L4 8C3.2 6.5 4.3 4.5 6 4.5H30C31.7 4.5 32.8 6.5 32 8L18 34Z" fill="#1e293b" stroke="#ffffff" stroke-width="2.5"/>
+          </svg>
+        </div>
+
+        <canvas id="wheelCanvas" width="420" height="420" class="w-full max-w-[390px] h-auto canvas-shadow rounded-full"></canvas>
+
+        <!-- Mensaje cuando ya no quedan colores -->
+        <div id="emptyWheelMsg" class="hidden absolute inset-0 flex items-center justify-center bg-white/90 rounded-full text-center p-6">
+          <div>
+            <p class="text-3xl mb-2">🎉</p>
+            <h3 class="text-lg font-extrabold text-slate-900">¡Sorteo completado!</h3>
+            <p class="text-sm text-slate-600 mt-1">Los 13 colores ya fueron asignados. Usa <strong>Admin</strong> para reiniciar.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Columna derecha: Historial y Lista de 13 colores -->
+    <aside class="lg:col-span-5 space-y-6">
+      <!-- Resultados -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <span>🏆</span> <span>Resultados del Sorteo</span>
+          </h2>
+          <span id="counterText" class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
+            0 / 13
+          </span>
+        </div>
+
+        <div id="resultsContainer" class="space-y-2 max-h-72 overflow-y-auto pr-1">
+          <div class="border border-dashed border-slate-300 rounded-xl p-6 text-center text-sm text-slate-500">
+            Aún nadie ha girado la ruleta.<br />¡Sé el primero en participar!
+          </div>
+        </div>
+      </div>
+
+      <!-- Los 13 colores -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <h3 class="text-xs font-extrabold tracking-wider uppercase text-slate-500 mb-3">
+          Los 13 colores
+        </h3>
+        <div id="colorsGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Modal Resultado -->
+  <div id="resultModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 text-center animate-pop border border-slate-200">
+      <p class="text-sm font-semibold text-slate-500 uppercase tracking-wide">Resultado para</p>
+      <h3 id="modalPersonName" class="text-2xl font-extrabold text-slate-900 mt-1 break-words"></h3>
+
+      <div id="modalColorCircle" class="w-24 h-24 rounded-full mx-auto my-5 border-4 border-white shadow-lg"></div>
+
+      <p class="text-sm text-slate-500">Te tocó el color:</p>
+      <p id="modalColorName" class="text-3xl font-black text-slate-900 mt-1"></p>
+
+      <button id="closeResultModal" class="mt-6 w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition">
+        ¡Genial, continuar!
+      </button>
+    </div>
+  </div>
+
+  <!-- Modal Admin -->
+  <div id="adminModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 animate-pop border border-slate-200">
+      <h3 class="text-lg font-extrabold text-slate-900">Panel de Administrador</h3>
+      <p class="text-sm text-slate-600 mt-1.5">
+        Reinicia el sorteo para volver a habilitar los 13 colores y borrar el historial de participantes.
+      </p>
+
+      <div class="mt-5 space-y-2.5">
+        <button id="resetGameBtn" class="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm transition">
+          🔄 Reiniciar sorteo completo
+        </button>
+        <button id="closeAdminModal" class="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition">
+          Cerrar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast notificación -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg"></div>
+
+  <script>
+    // Lista exacta de los 13 colores
+    const ALL_COLORS = [
+      { id: 'rojo', name: 'Rojo', hex: '#EF4444', text: '#FFFFFF' },
+      { id: 'verde', name: 'Verde', hex: '#16A34A', text: '#FFFFFF' },
+      { id: 'azul', name: 'Azul', hex: '#2563EB', text: '#FFFFFF' },
+      { id: 'amarillo', name: 'Amarillo', hex: '#FACC15', text: '#1E293B' },
+      { id: 'blanco', name: 'Blanco', hex: '#FFFFFF', text: '#1E293B' },
+      { id: 'negro', name: 'Negro', hex: '#18181B', text: '#FFFFFF' },
+      { id: 'rosa', name: 'Rosa', hex: '#EC4899', text: '#FFFFFF' },
+      { id: 'morado', name: 'Morado', hex: '#9333EA', text: '#FFFFFF' },
+      { id: 'marron', name: 'Marrón', hex: '#78350F', text: '#FFFFFF' },
+      { id: 'celeste', name: 'Celeste', hex: '#38BDF8', text: '#0F172A' },
+      { id: 'naranja', name: 'Naranja', hex: '#F97316', text: '#FFFFFF' },
+      { id: 'gris', name: 'Gris', hex: '#64748B', text: '#FFFFFF' },
+      { id: 'verde_claro', name: 'Verde claro', hex: '#86EFAC', text: '#064E3B' }
+    ];
+
+    const STORAGE_KEY = 'ruleta_13_colores_estado_v1';
+
+    let state = {
+      assignments: [] // { name, colorId, colorName, hex, timestamp }
+    };
+
+    let currentRotation = 0; // radianes
+    let isSpinning = false;
+
+    // Referencias DOM
+    const canvas = document.getElementById('wheelCanvas');
+    const ctx = canvas.getContext('2d');
+    const participantInput = document.getElementById('participantName');
+    const spinBtn = document.getElementById('spinBtn');
+    const inputError = document.getElementById('inputError');
+    const remainingBadge = document.getElementById('remainingBadge');
+    const counterText = document.getElementById('counterText');
+    const resultsContainer = document.getElementById('resultsContainer');
+    const colorsGrid = document.getElementById('colorsGrid');
+    const emptyWheelMsg = document.getElementById('emptyWheelMsg');
+
+    const resultModal = document.getElementById('resultModal');
+    const modalPersonName = document.getElementById('modalPersonName');
+    const modalColorCircle = document.getElementById('modalColorCircle');
+    const modalColorName = document.getElementById('modalColorName');
+    const closeResultModal = document.getElementById('closeResultModal');
+
+    const adminBtn = document.getElementById('adminBtn');
+    const adminModal = document.getElementById('adminModal');
+    const resetGameBtn = document.getElementById('resetGameBtn');
+    const closeAdminModal = document.getElementById('closeAdminModal');
+
+    const copyLinkBtn = document.getElementById('copyLinkBtn');
+    const toast = document.getElementById('toast');
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => toast.classList.add('hidden'), 2400);
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.assignments)) {
+            state = parsed;
+          }
+        }
+      } catch (e) {
+        console.warn('No se pudo leer localStorage:', e);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn('No se pudo guardar en localStorage:', e);
+      }
+    }
+
+    function getUsedColorIds() {
+      return new Set(state.assignments.map(a => a.colorId));
+    }
+
+    function getAvailableColors() {
+      const used = getUsedColorIds();
+      return ALL_COLORS.filter(c => !used.has(c.id));
+    }
+
+    function drawWheel() {
+      const available = getAvailableColors();
+      const size = canvas.width;
+      const center = size / 2;
+      const radius = center - 12;
+
+      ctx.clearRect(0, 0, size, size);
+
+      if (available.length === 0) {
+        emptyWheelMsg.classList.remove('hidden');
+        spinBtn.disabled = true;
+        participantInput.disabled = true;
+        return;
+      } else {
+        emptyWheelMsg.classList.add('hidden');
+        if (!isSpinning) {
+          spinBtn.disabled = false;
+          participantInput.disabled = false;
+        }
+      }
+
+      const sliceAngle = (2 * Math.PI) / available.length;
+
+      // Borde exterior oscuro
+      ctx.beginPath();
+      ctx.arc(center, center, radius + 6, 0, 2 * Math.PI);
+      ctx.fillStyle = '#1e293b';
+      ctx.fill();
+
+      // Sectores
+      available.forEach((color, i) => {
+        const startAngle = currentRotation + i * sliceAngle;
+        const endAngle = startAngle + sliceAngle;
+
+        ctx.beginPath();
+        ctx.moveTo(center, center);
+        ctx.arc(center, center, radius, startAngle, endAngle);
+        ctx.closePath();
+        ctx.fillStyle = color.hex;
+        ctx.fill();
+
+        // Línea divisoria
+        ctx.strokeStyle = color.id === 'blanco' ? '#cbd5e1' : 'rgba(255,255,255,0.65)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Texto del color
+        ctx.save();
+        ctx.translate(center, center);
+        ctx.rotate(startAngle + sliceAngle / 2);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = color.text;
+        ctx.font = available.length > 9 ? 'bold 16px Inter, sans-serif' : 'bold 19px Inter, sans-serif';
+        ctx.fillText(color.name, radius - 18, 6);
+        ctx.restore();
+      });
+
+      // Centro
+      ctx.beginPath();
+      ctx.arc(center, center, 34, 0, 2 * Math.PI);
+      ctx.fillStyle = '#1e293b';
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+    }
+
+    function renderUI() {
+      const available = getAvailableColors();
+      const used = getUsedColorIds();
+
+      remainingBadge.textContent = `${available.length} disponibles`;
+      counterText.textContent = `${state.assignments.length} / ${ALL_COLORS.length}`;
+
+      // Historial de resultados
+      if (state.assignments.length === 0) {
+        resultsContainer.innerHTML = `
+          <div class="border border-dashed border-slate-300 rounded-xl p-6 text-center text-sm text-slate-500">
+            Aún nadie ha girado la ruleta.<br />¡Sé el primero en participar!
+          </div>`;
+      } else {
+        resultsContainer.innerHTML = state.assignments
+          .slice()
+          .reverse()
+          .map((item, idx) => `
+            <div class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center shrink-0">
+                  ${state.assignments.length - idx}
+                </span>
+                <span class="font-semibold text-sm text-slate-900 truncate">${escapeHtml(item.name)}</span>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="w-4 h-4 rounded-full border border-slate-300" style="background-color:${item.hex}"></span>
+                <span class="text-xs font-bold text-slate-700">${item.colorName}</span>
+              </div>
+            </div>
+          `).join('');
+      }
+
+      // Lista de los 13 colores
+      colorsGrid.innerHTML = ALL_COLORS.map(c => {
+        const isUsed = used.has(c.id);
+        return `
+          <div class="flex items-center gap-2 px-2.5 py-2 rounded-lg border text-xs font-semibold transition ${
+            isUsed
+              ? 'bg-slate-100 border-slate-200 text-slate-400 line-through opacity-60'
+              : 'bg-white border-slate-200 text-slate-700'
+          }">
+            <span class="w-3.5 h-3.5 rounded-full shrink-0 border border-slate-300" style="background-color:${c.hex}"></span>
+            <span class="truncate">${c.name}</span>
+          </div>
+        `;
+      }).join('');
+
+      drawWheel();
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function spinWheel() {
+      if (isSpinning) return;
+
+      const name = participantInput.value.trim();
+      if (!name) {
+        inputError.textContent = 'Por favor, escribe tu nombre antes de girar la ruleta.';
+        inputError.classList.remove('hidden');
+        participantInput.focus();
+        return;
+      }
+
+      const available = getAvailableColors();
+      if (available.length === 0) return;
+
+      inputError.classList.add('hidden');
+      isSpinning = true;
+      spinBtn.disabled = true;
+      participantInput.disabled = true;
+
+      // Elegimos un índice ganador aleatorio
+      const winnerIndex = Math.floor(Math.random() * available.length);
+      const sliceAngle = (2 * Math.PI) / available.length;
+
+      // Puntero superior está en -PI/2 (270 grados)
+      const pointerAngle = -Math.PI / 2;
+      const targetSliceCenter = winnerIndex * sliceAngle + sliceAngle / 2;
+      const extraSpins = (5 + Math.floor(Math.random() * 3)) * 2 * Math.PI;
+      const desiredFinalRotation = pointerAngle - targetSliceCenter;
+
+      // Normalizar para que siempre gire hacia adelante
+      let delta = desiredFinalRotation - (currentRotation % (2 * Math.PI));
+      while (delta < 0) delta += 2 * Math.PI;
+      const totalRotation = extraSpins + delta;
+
+      const startRotation = currentRotation;
+      const duration = 4200; // ms
+      const startTime = performance.now();
+
+      function animate(now) {
+        const elapsed = now - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        // easeOutCubic
+        const eased = 1 - Math.pow(1 - progress, 3);
+        currentRotation = startRotation + totalRotation * eased;
+        drawWheel();
+
+        if (progress < 1) {
+          requestAnimationFrame(animate);
+        } else {
+          // Terminar giro
+          const winnerColor = available[winnerIndex];
+          state.assignments.push({
+            name,
+            colorId: winnerColor.id,
+            colorName: winnerColor.name,
+            hex: winnerColor.hex,
+            timestamp: Date.now()
+          });
+          saveState();
+
+          isSpinning = false;
+          participantInput.value = '';
+          currentRotation = currentRotation % (2 * Math.PI);
+          renderUI();
+
+          // Mostrar modal
+          modalPersonName.textContent = name;
+          modalColorName.textContent = winnerColor.name;
+          modalColorCircle.style.backgroundColor = winnerColor.hex;
+          resultModal.classList.remove('hidden');
+        }
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    // Eventos
+    spinBtn.addEventListener('click', spinWheel);
+    participantInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') spinWheel();
+    });
+
+    closeResultModal.addEventListener('click', () => {
+      resultModal.classList.add('hidden');
+      participantInput.focus();
+    });
+
+    adminBtn.addEventListener('click', () => adminModal.classList.remove('hidden'));
+    closeAdminModal.addEventListener('click', () => adminModal.classList.add('hidden'));
+
+    resetGameBtn.addEventListener('click', () => {
+      state.assignments = [];
+      currentRotation = 0;
+      saveState();
+      renderUI();
+      adminModal.classList.add('hidden');
+      showToast('Sorteo reiniciado. Los 13 colores están disponibles.');
+    });
+
+    copyLinkBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(window.location.href);
+        showToast('Enlace copiado al portapapeles');
+      } catch {
+        showToast('Copia la URL desde la barra del navegador');
+      }
+    });
+
+    // Sincronización entre pestañas del mismo navegador
+    window.addEventListener('storage', (e) => {
+      if (e.key === STORAGE_KEY) {
+        loadState();
+        renderUI();
+      }
+    });
+
+    // Inicialización
+    loadState();
+    renderUI();
+  </script>
+</body>
+</html>
